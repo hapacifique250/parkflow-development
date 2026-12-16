@@ -1,0 +1,1210 @@
+{
+  "info": {
+    "_postman_id": "5d0e4dd5-189d-43a7-a25c-1e64a216391d",
+    "name": "ParkFlow Backend API",
+    "description": "Requests for all currently implemented ParkFlow backend modules. Set baseUrl, then register or log in. Successful responses populate IDs automatically; requests with missing URL, body, or required token variables are skipped with a Postman Console message instead of being sent with empty values.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const rawUrl = pm.request.url.raw || pm.request.url.toString();",
+          "const rawBody = pm.request.body && pm.request.body.mode === 'raw' ? pm.request.body.raw || '' : '';",
+          "const formDataValues = [];",
+          "if (pm.request.body && pm.request.body.mode === 'formdata' && pm.request.body.formdata) {",
+          "  pm.request.body.formdata.each((item) => {",
+          "    if (typeof item.value === 'string') formDataValues.push(item.value);",
+          "  });",
+          "}",
+          "const placeholders = [...`${rawUrl}\\n${rawBody}\\n${formDataValues.join('\\n')}`.matchAll(/\\{\\{([^{}]+)\\}\\}/g)];",
+          "const missingVariables = [...new Set(placeholders.map((match) => match[1]))].filter((name) => {",
+          "  const value = pm.variables.get(name);",
+          "  return value === undefined || value === null || String(value).trim() === '';",
+          "});",
+          "const requestPath = rawUrl.replace(/^https?:\\/\\/[^/]+/, '').replace(/^\\{\\{[^}]+\\}\\}/, '').split('?')[0];",
+          "const publicPaths = ['/','/health','/api/v1/auth/register','/api/v1/auth/login','/api/v1/auth/refresh','/api/v1/auth/logout','/api/v1/auth/forgot-password','/api/v1/auth/reset-password'];",
+          "if (!publicPaths.includes(requestPath) && !(pm.variables.get('accessToken') || '').trim()) missingVariables.push('accessToken');",
+          "if (['/api/v1/auth/refresh','/api/v1/auth/logout'].includes(requestPath) && !(pm.variables.get('refreshToken') || '').trim()) missingVariables.push('refreshToken');",
+          "if (requestPath === '/api/v1/auth/reset-password' && !(pm.variables.get('resetToken') || '').trim()) missingVariables.push('resetToken');",
+          "const uniqueMissingVariables = [...new Set(missingVariables)];",
+          "if (uniqueMissingVariables.length > 0) {",
+          "  console.error('Request skipped: set required collection variable(s) first: ' + uniqueMissingVariables.join(', '));",
+          "  pm.execution.skipRequest();",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code >= 200 && pm.response.code < 300) {",
+          "  const body = pm.response.json();",
+          "  const tokens = body && body.data && body.data.tokens;",
+          "  if (tokens) {",
+          "    pm.collectionVariables.set('accessToken', tokens.accessToken);",
+          "    pm.collectionVariables.set('refreshToken', tokens.refreshToken);",
+          "    const responseUrl = pm.request.url.raw || pm.request.url.toString();",
+          "    const responsePath = responseUrl.replace(/^https?:\\/\\/[^/]+/, '').replace(/^\\{\\{[^}]+\\}\\}/, '').split('?')[0];",
+          "    if (['/api/v1/auth/register','/api/v1/auth/login'].includes(responsePath)) {",
+          "  ['lotId','slotId','pricingRuleId','sessionId'].forEach((name) => pm.collectionVariables.unset(name));",
+          "    }",
+          "  }",
+          "  const data = body && body.data;",
+          "  if (data && data.lot && data.lot.id) {",
+          "    if (pm.collectionVariables.get('lotId') !== data.lot.id) {",
+          "      pm.collectionVariables.unset('slotId');",
+          "      pm.collectionVariables.unset('pricingRuleId');",
+          "    }",
+          "    pm.collectionVariables.set('lotId', data.lot.id);",
+          "  }",
+          "  if (data && Array.isArray(data.lots) && data.lots.length > 0 && !pm.collectionVariables.get('lotId')) {",
+          "    pm.collectionVariables.set('lotId', data.lots[0].id);",
+          "  }",
+          "  if (data && data.slot && data.slot.id) pm.collectionVariables.set('slotId', data.slot.id);",
+          "  if (data && data.session && data.session.id) pm.collectionVariables.set('sessionId', data.session.id);",
+          "  if (data && Array.isArray(data.slots) && data.slots.length > 0 && !pm.collectionVariables.get('slotId')) {",
+          "    pm.collectionVariables.set('slotId', data.slots[0].id);",
+          "  }",
+          "  if (data && data.rule && data.rule.id) pm.collectionVariables.set('pricingRuleId', data.rule.id);",
+          "  if (data && Array.isArray(data.rules) && data.rules.length > 0 && !pm.collectionVariables.get('pricingRuleId')) {",
+          "    pm.collectionVariables.set('pricingRuleId', data.rules[0].id);",
+          "  }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Root status",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                ""
+              ]
+            },
+            "description": "Returns the service status and current server time."
+          },
+          "response": []
+        },
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Use this endpoint to check whether the service is responding."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register organization owner",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"organizationName\": \"Kigali City Parking Ltd\",\n  \"name\": \"Jean Mugabo\",\n  \"email\": \"owner@example.com\",\n  \"phone\": \"0788123456\",\n  \"password\": \"Parking2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Creates an organization and its PARKING_OWNER user, then returns an access/refresh token pair. Public registration must be enabled on the server. Passwords must be 8-64 characters and include at least one letter and one number."
+          },
+          "response": []
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"owner@example.com\",\n  \"password\": \"Parking2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Sign in with an email address or phone number and password. Returns tokens only; use Current user to fetch the profile. On success, the collection automatically stores accessToken and refreshToken. Five consecutive failed attempts lock the account for 15 minutes by default."
+          },
+          "response": []
+        },
+        {
+          "name": "Refresh tokens",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "Exchanges a refresh token for a new token pair. Refresh tokens are single-use; the collection updates both saved tokens after a successful response. Reusing an old refresh token revokes that session."
+          },
+          "response": []
+        },
+        {
+          "name": "Logout this device",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Revokes the refresh-token session for this device. This endpoint is idempotent."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  pm.collectionVariables.unset('accessToken');",
+                  "  pm.collectionVariables.unset('refreshToken');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Logout all devices",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/logout-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "logout-all"
+              ]
+            },
+            "description": "Revokes all refresh-token sessions for the authenticated user."
+          },
+          "response": []
+        },
+        {
+          "name": "Current user",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Returns the authenticated user's profile and organization."
+          },
+          "response": []
+        },
+        {
+          "name": "Change password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"Parking2026\",\n  \"newPassword\": \"NewParking2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "change-password"
+              ]
+            },
+            "description": "Changes the authenticated user's password, revokes other sessions, and returns fresh tokens for this device. The new password must be different and satisfy the password rules."
+          },
+          "response": []
+        },
+        {
+          "name": "Request password reset",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/forgot-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "forgot-password"
+              ]
+            },
+            "description": "Requests a password reset link. The response is intentionally the same whether or not the email is registered. Use the token from the delivered link with Reset password."
+          },
+          "response": []
+        },
+        {
+          "name": "Reset password",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"NewParking2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "reset-password"
+              ]
+            },
+            "description": "Consumes the single-use token from the password-reset email. This revokes all sessions; sign in again with the new password."
+          },
+          "response": []
+        },
+        {
+          "name": "Create staff account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Aline Uwase\",\n  \"email\": \"aline@example.com\",\n  \"phone\": \"0788123457\",\n  \"password\": \"StaffParking2026\",\n  \"role\": \"ATTENDANT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/staff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "staff"
+              ]
+            },
+            "description": "Creates a staff account within the authenticated user's organization. Owners may create MANAGER, ATTENDANT, or CASHIER accounts; managers may create ATTENDANT or CASHIER accounts. At least one of email or phone is required."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Lots and slots",
+      "item": [
+        {
+          "name": "List accessible lots",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lots",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lots"
+              ]
+            },
+            "description": "Lists accessible lots with occupancy counts. Owners and attendants see every lot in their organization; SUPER_ADMIN sees all lots. Managers retain their existing lot scope, and cashiers see assigned lots."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const responseBody = pm.response.json();",
+                  "  const lots = responseBody && responseBody.data && responseBody.data.lots;",
+                  "  if (Array.isArray(lots) && lots.length > 0) {",
+                  "    if (pm.collectionVariables.get('lotId') !== lots[0].id) {",
+                  "      pm.collectionVariables.unset('slotId');",
+                  "      pm.collectionVariables.unset('pricingRuleId');",
+                  "    }",
+                  "    pm.collectionVariables.set('lotId', lots[0].id);",
+                  "    console.log('Selected first accessible lot as lotId.');",
+                  "  } else {",
+                  "    pm.collectionVariables.unset('lotId');",
+                  "    pm.collectionVariables.unset('slotId');",
+                  "    pm.collectionVariables.unset('pricingRuleId');",
+                  "    console.log('No lots found in this organization.');",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Create lot",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Downtown Central Parking\",\n  \"address\": \"KN 4 Ave, Kigali\",\n  \"status\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lots",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lots"
+              ]
+            },
+            "description": "Creates a lot for the authenticated organization owner. On success, the collection saves its ID as lotId for use in the other requests."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('Save created lot ID', function () {",
+                  "    const responseBody = pm.response.json();",
+                  "    pm.expect(responseBody.data.lot.id).to.be.a('string');",
+                  "    pm.collectionVariables.set('lotId', responseBody.data.lot.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Update lot",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Downtown Central Parking\",\n  \"address\": \"KN 5 Ave, Kigali\",\n  \"status\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lots",
+                "{{lotId}}"
+              ]
+            },
+            "description": "Updates the lot identified by lotId. Only PARKING_OWNER can update lots; a lot with occupied slots cannot be deactivated."
+          },
+          "response": []
+        },
+        {
+          "name": "List slots in lot",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/slots",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lots",
+                "{{lotId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "AVAILABLE",
+                  "disabled": true
+                },
+                {
+                  "key": "vehicleType",
+                  "value": "CAR",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Lists slots, availability/status, and occupancy summary for lotId. Attendants can view any lot in their organization regardless of assignment; other roles follow their existing lot scope. Optionally enable the status and vehicleType query parameters to filter results."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const responseBody = pm.response.json();",
+                  "  const slots = responseBody && responseBody.data && responseBody.data.slots;",
+                  "  if (Array.isArray(slots) && slots.length > 0 && !pm.collectionVariables.get('slotId')) {",
+                  "    pm.collectionVariables.set('slotId', slots[0].id);",
+                  "    console.log('Selected first slot in lot as slotId.');",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Create slot",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slotNumber\": \"A-01\",\n  \"vehicleType\": \"CAR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/slots",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lots",
+                "{{lotId}}",
+                "slots"
+              ]
+            },
+            "description": "Creates one slot in lotId. PARKING_OWNER and MANAGER can create slots. On success, the collection saves the new slot ID as slotId."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('Save created slot ID', function () {",
+                  "    const responseBody = pm.response.json();",
+                  "    pm.expect(responseBody.data.slot.id).to.be.a('string');",
+                  "    pm.collectionVariables.set('slotId', responseBody.data.slot.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Bulk create slots",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prefix\": \"B-\",\n  \"start\": 1,\n  \"count\": 10,\n  \"padLength\": 2,\n  \"vehicleType\": \"ANY\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/slots/bulk",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lots",
+                "{{lotId}}",
+                "slots",
+                "bulk"
+              ]
+            },
+            "description": "Creates up to 500 slots atomically in lotId. If any generated slot number already exists, the request fails without creating any slots."
+          },
+          "response": []
+        },
+        {
+          "name": "Update slot",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slotNumber\": \"A-01\",\n  \"vehicleType\": \"CAR\",\n  \"status\": \"OUT_OF_SERVICE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/slots/{{slotId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "slots",
+                "{{slotId}}"
+              ]
+            },
+            "description": "Updates a slot by slotId. Manual status changes are limited to AVAILABLE and OUT_OF_SERVICE; OCCUPIED slots cannot be modified."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete slot",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/slots/{{slotId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "slots",
+                "{{slotId}}"
+              ]
+            },
+            "description": "Hard deletes the slot identified by slotId. Only PARKING_OWNER can delete slots; occupied slots and slots with session history cannot be deleted."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Pricing rules",
+      "item": [
+        {
+          "name": "List pricing rules",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/pricing-rules?vehicleType=CAR&active=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "lots", "{{lotId}}", "pricing-rules"],
+              "query": [
+                { "key": "vehicleType", "value": "CAR", "disabled": true },
+                { "key": "active", "value": "true", "disabled": true }
+              ]
+            },
+            "description": "Lists the lot's pricing history. PARKING_OWNER and MANAGER only. Enable filters as needed."
+          },
+          "response": []
+        },
+        {
+          "name": "Get current pricing rule",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/pricing-rules/current?vehicleType=CAR",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "lots", "{{lotId}}", "pricing-rules", "current"],
+              "query": [{ "key": "vehicleType", "value": "CAR" }]
+            },
+            "description": "Resolves the current rule for a vehicle type, preferring an exact type over ANY. Requires access to the lot."
+          },
+          "response": []
+        },
+        {
+          "name": "Create pricing rule",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleType\": \"CAR\",\n  \"gracePeriodMinutes\": 10,\n  \"firstBlockMinutes\": 60,\n  \"firstBlockPrice\": 1000,\n  \"additionalBlockMinutes\": 60,\n  \"additionalBlockPrice\": 500,\n  \"dailyMaxPrice\": 5000,\n  \"effectiveFrom\": \"{{pricingEffectiveFrom}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/pricing-rules",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "lots", "{{lotId}}", "pricing-rules"]
+            },
+            "description": "Creates an effective-dated immutable tariff for the lot. Prices are integer units (whole RWF for RWF); effectiveFrom uses Postman's current ISO timestamp. Only PARKING_OWNER."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('pricingEffectiveFrom', new Date(Date.now() - 60000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('Save pricing rule ID', function () {",
+                  "    const responseBody = pm.response.json();",
+                  "    pm.expect(responseBody.data.rule.id).to.be.a('string');",
+                  "    pm.collectionVariables.set('pricingRuleId', responseBody.data.rule.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Preview fee",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleType\": \"CAR\",\n  \"entryTime\": \"{{pricingEntryTime}}\",\n  \"exitTime\": \"{{pricingExitTime}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/pricing-rules/preview",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "lots", "{{lotId}}", "pricing-rules", "preview"]
+            },
+            "description": "Calculates a fee without persisting a change. Rule resolution uses entryTime. A pre-request script supplies an entry time just ahead of now and an exit 65 minutes later."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const entry = Date.now() + 1000;",
+                  "pm.collectionVariables.set('pricingEntryTime', new Date(entry).toISOString());",
+                  "pm.collectionVariables.set('pricingExitTime', new Date(entry + 65 * 60 * 1000).toISOString());"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Replace pricing rule",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleType\": \"CAR\",\n  \"gracePeriodMinutes\": 10,\n  \"firstBlockMinutes\": 60,\n  \"firstBlockPrice\": 1500,\n  \"additionalBlockMinutes\": 60,\n  \"additionalBlockPrice\": 700,\n  \"dailyMaxPrice\": 6000,\n  \"effectiveFrom\": \"{{replacementEffectiveFrom}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/pricing-rules/{{pricingRuleId}}/replace",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "pricing-rules", "{{pricingRuleId}}", "replace"]
+            },
+            "description": "Closes the previous version and creates a new one in a single transaction. effectiveFrom must be later than the previous rule start. Only PARKING_OWNER."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('replacementEffectiveFrom', new Date(Date.now() + 60000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('Save replacement pricing rule ID', function () {",
+                  "    const responseBody = pm.response.json();",
+                  "    pm.expect(responseBody.data.rule.id).to.be.a('string');",
+                  "    pm.collectionVariables.set('pricingRuleId', responseBody.data.rule.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Deactivate pricing rule",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/pricing-rules/{{pricingRuleId}}/deactivate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "pricing-rules", "{{pricingRuleId}}", "deactivate"]
+            },
+            "description": "Deactivates a pricing rule that has not been used by a session. Only PARKING_OWNER."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Parking sessions",
+      "item": [
+        {
+          "name": "Record vehicle entry",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Idempotency-Key", "value": "entry-request-20261102-001", "disabled": true }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "lotId", "value": "{{lotId}}", "type": "text" },
+                { "key": "slotId", "value": "{{slotId}}", "type": "text" },
+                { "key": "plateNumber", "value": "RAD 123 A", "type": "text" },
+                { "key": "vehicleType", "value": "CAR", "type": "text" },
+                { "key": "ownerName", "value": "Jean Mugabo", "type": "text" },
+                { "key": "ownerPhone", "value": "0788123456", "type": "text" },
+                { "key": "photo", "type": "file", "src": "" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/parking-sessions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "parking-sessions"]
+            },
+            "description": "Records a vehicle entry in an available slot using multipart/form-data. Select a JPEG, PNG, or WebP file for the photo field (maximum configured upload size, 5 MiB by default); Postman generates the multipart Content-Type header. Requires ATTENDANT, MANAGER, or PARKING_OWNER. Attendants can use any lot in their organization regardless of lot assignment or session creator. On success, sessionId is saved for checkout and session operations. Optionally enable Idempotency-Key to safely retry the same entry request."
+          },
+          "response": []
+        },
+        {
+          "name": "List active sessions",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/parking-sessions/active?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "parking-sessions", "active"],
+              "query": [
+                { "key": "lotId", "value": "", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            },
+            "description": "Lists non-terminal sessions in accessible lots, newest first. Attendants can view sessions across every lot in their organization regardless of lot assignment or session creator. Only pass lotId when limiting results to one accessible lot."
+          },
+          "response": []
+        },
+        {
+          "name": "Search parking sessions",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/parking-sessions/search?ticket=PKG-20261102-000001&plate=RAD123&phone=0788123456&slotNumber=A-001&status=ACTIVE&from=2026-11-02T00:00:00.000Z&to=2026-11-03T00:00:00.000Z&page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "parking-sessions", "search"],
+              "query": [
+                { "key": "ticket", "value": "PKG-20261102-000001", "disabled": true },
+                { "key": "plate", "value": "RAD123", "disabled": true },
+                { "key": "phone", "value": "0788123456", "disabled": true },
+                { "key": "slotNumber", "value": "A-001", "disabled": true },
+                { "key": "lotId", "value": "", "disabled": true },
+                { "key": "status", "value": "ACTIVE", "disabled": true },
+                { "key": "from", "value": "2026-11-02T00:00:00.000Z", "disabled": true },
+                { "key": "to", "value": "2026-11-03T00:00:00.000Z", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            },
+            "description": "Searches accessible sessions by ticket, plate, phone, slot, status, lot, or entry-time range. Attendants can search sessions across every lot in their organization regardless of lot assignment or session creator. Enable only the filters you need."
+          },
+          "response": []
+        },
+        {
+          "name": "Get parking session",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/parking-sessions/{{sessionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "parking-sessions", "{{sessionId}}"]
+            },
+            "description": "Gets session details including its vehicle, lot, slot, photos, and fee/status information. Attendants can access sessions from any lot in their organization regardless of lot assignment or session creator. The sessionId variable is populated when an entry is recorded."
+          },
+          "response": []
+        },
+        {
+          "name": "Checkout parking session",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "photo", "type": "file", "src": "" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/parking-sessions/{{sessionId}}/checkout",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "parking-sessions", "{{sessionId}}", "checkout"]
+            },
+            "description": "Captures the exit time and photo, calculates the fee using the pricing rule effective at entry, and moves the session to EXIT_PENDING. Select a JPEG, PNG, or WebP file for the photo field (maximum configured upload size, 5 MiB by default); Postman generates the multipart Content-Type header. Zero-fee sessions complete automatically. Requires ATTENDANT, MANAGER, or PARKING_OWNER. Attendants can check out sessions from any lot in their organization regardless of lot assignment or session creator."
+          },
+          "response": []
+        },
+        {
+          "name": "Manually complete parking session",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Customer paid at head office; receipt 8841\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/parking-sessions/{{sessionId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "parking-sessions", "{{sessionId}}", "complete"]
+            },
+            "description": "Manager/owner override for EXIT_PENDING, PAYMENT_FAILED, or DISPUTED sessions. Requires a reason and closes the session without recording a payment."
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel parking session",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Entered with the wrong plate number\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/parking-sessions/{{sessionId}}/cancel",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "parking-sessions", "{{sessionId}}", "cancel"]
+            },
+            "description": "Manager/owner only. Cancels an ACTIVE or DISPUTED session, requires a reason, and releases its slot."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "lotId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "slotId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pricingRuleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pricingEffectiveFrom",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "replacementEffectiveFrom",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pricingEntryTime",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pricingExitTime",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
