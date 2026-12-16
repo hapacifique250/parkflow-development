@@ -103,9 +103,6 @@ const router = Router();
  *       ticket creation and auditing remain atomic. Idempotency-Key retries for the same slot and
  *       normalized plate return HTTP 200 without processing or uploading the repeated photo.
  *
- *       Attendants may use any lot in their organization, regardless of lot assignment or session
- *       creator.
- *
  *       Example:
  *       ```bash
  *       curl -X POST https://api.example.com/api/v1/parking-sessions -H "Authorization: Bearer <token>" -H "Idempotency-Key: entry-20261106-001" -F "lotId=<lot-uuid>" -F "slotId=<slot-uuid>" -F "plateNumber=RAD 123 A" -F "vehicleType=CAR" -F "ownerName=Jean Claude" -F "ownerPhone=0788123456" -F "photo=@entry.jpg;type=image/jpeg"
@@ -292,7 +289,7 @@ router.post(
  *   get:
  *     tags: [Parking Sessions]
  *     summary: List sessions that still hold a slot
- *     description: Non-terminal sessions (not COMPLETED or CANCELLED), newest first, limited to accessible lots. Attendants can access sessions from any lot in their organization, regardless of lot assignment or session creator. Responses include hasEntryPhoto and hasExitPhoto booleans only; no signed URLs are generated for list results.
+ *     description: Non-terminal sessions (not COMPLETED or CANCELLED), newest first, limited to accessible lots. Responses include hasEntryPhoto and hasExitPhoto booleans only; no signed URLs are generated for list results.
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -303,7 +300,7 @@ router.post(
  *       200: { description: Paginated list of sessions }
  *       401: { description: Not authenticated }
  *       403: { description: Forbidden }
- *       404: { description: LOT_NOT_FOUND (lotId outside your organization or role-specific lot scope) }
+ *       404: { description: LOT_NOT_FOUND (lotId outside your access) }
  */
 router.get(
   "/active",
@@ -330,9 +327,6 @@ router.get(
  *
  *       Results include hasEntryPhoto and hasExitPhoto booleans only; no signed URLs are generated
  *       for list results.
- *
- *       Attendants can access sessions from any lot in their organization, regardless of lot
- *       assignment or session creator.
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -387,7 +381,7 @@ router.get(
  *                     session: { $ref: '#/components/schemas/ParkingSession' }
  *       401: { description: Not authenticated }
  *       403: { description: Forbidden }
- *       404: { description: SESSION_NOT_FOUND (also for other organizations or lots outside role scope) }
+ *       404: { description: SESSION_NOT_FOUND (also for other organizations or unassigned lots) }
  */
 router.get(
   "/:id",
@@ -412,9 +406,6 @@ router.get(
  *
  *       ACTIVE -> EXIT_PENDING stores the server exit time, amount and pricing snapshot. A zero fee
  *       completes the session and releases the slot in the same transaction.
- *
- *       Attendants may check out sessions from any lot in their organization, regardless of lot
- *       assignment or session creator.
  *
  *       Example:
  *       ```bash

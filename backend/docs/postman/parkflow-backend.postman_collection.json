@@ -35,7 +35,7 @@
           "  return value === undefined || value === null || String(value).trim() === '';",
           "});",
           "const requestPath = rawUrl.replace(/^https?:\\/\\/[^/]+/, '').replace(/^\\{\\{[^}]+\\}\\}/, '').split('?')[0];",
-          "const publicPaths = ['/','/health','/api/v1/auth/register','/api/v1/auth/login','/api/v1/auth/refresh','/api/v1/auth/logout','/api/v1/auth/forgot-password','/api/v1/auth/reset-password'];",
+          "const publicPaths = ['/','/health','/api/v1/auth/register','/api/v1/auth/login','/api/v1/auth/refresh','/api/v1/auth/logout','/api/v1/auth/forgot-password','/api/v1/auth/reset-password','/api/v1/payments/webhooks/mtn-momo'];",
           "if (!publicPaths.includes(requestPath) && !(pm.variables.get('accessToken') || '').trim()) missingVariables.push('accessToken');",
           "if (['/api/v1/auth/refresh','/api/v1/auth/logout'].includes(requestPath) && !(pm.variables.get('refreshToken') || '').trim()) missingVariables.push('refreshToken');",
           "if (requestPath === '/api/v1/auth/reset-password' && !(pm.variables.get('resetToken') || '').trim()) missingVariables.push('resetToken');",
@@ -80,6 +80,8 @@
           "  if (data && Array.isArray(data.slots) && data.slots.length > 0 && !pm.collectionVariables.get('slotId')) {",
           "    pm.collectionVariables.set('slotId', data.slots[0].id);",
           "  }",
+          "  if (data && data.id && data.provider === 'MTN_MOMO') { pm.collectionVariables.set('paymentId', data.id); if (data.providerReference) pm.collectionVariables.set('referenceId', data.providerReference); }",
+          "  if (data && data.payment && data.payment.id) { pm.collectionVariables.set('paymentId', data.payment.id); if (data.payment.providerReference) pm.collectionVariables.set('referenceId', data.payment.providerReference); }",
           "  if (data && data.rule && data.rule.id) pm.collectionVariables.set('pricingRuleId', data.rule.id);",
           "  if (data && Array.isArray(data.rules) && data.rules.length > 0 && !pm.collectionVariables.get('pricingRuleId')) {",
           "    pm.collectionVariables.set('pricingRuleId', data.rules[0].id);",
@@ -512,7 +514,7 @@
                 "lots"
               ]
             },
-            "description": "Lists accessible lots with occupancy counts. Owners and attendants see every lot in their organization; SUPER_ADMIN sees all lots. Managers retain their existing lot scope, and cashiers see assigned lots."
+            "description": "Lists lots the authenticated user can access, including occupancy counts. Owners see their organization's lots; staff see assigned lots."
           },
           "event": [
             {
@@ -534,7 +536,7 @@
                   "    pm.collectionVariables.unset('lotId');",
                   "    pm.collectionVariables.unset('slotId');",
                   "    pm.collectionVariables.unset('pricingRuleId');",
-                  "    console.log('No lots found in this organization.');",
+                  "    console.log('No accessible lots found; create a lot or assign this staff account to one.');",
                   "  }",
                   "}"
                 ]
@@ -658,7 +660,7 @@
                 }
               ]
             },
-            "description": "Lists slots, availability/status, and occupancy summary for lotId. Attendants can view any lot in their organization regardless of assignment; other roles follow their existing lot scope. Optionally enable the status and vehicleType query parameters to filter results."
+            "description": "Lists slots and occupancy summary for lotId. Optionally enable the status and vehicleType query parameters to filter results."
           },
           "event": [
             {
@@ -836,11 +838,27 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/pricing-rules?vehicleType=CAR&active=true",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "lots", "{{lotId}}", "pricing-rules"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lots",
+                "{{lotId}}",
+                "pricing-rules"
+              ],
               "query": [
-                { "key": "vehicleType", "value": "CAR", "disabled": true },
-                { "key": "active", "value": "true", "disabled": true }
+                {
+                  "key": "vehicleType",
+                  "value": "CAR",
+                  "disabled": true
+                },
+                {
+                  "key": "active",
+                  "value": "true",
+                  "disabled": true
+                }
               ]
             },
             "description": "Lists the lot's pricing history. PARKING_OWNER and MANAGER only. Enable filters as needed."
@@ -853,9 +871,23 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/pricing-rules/current?vehicleType=CAR",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "lots", "{{lotId}}", "pricing-rules", "current"],
-              "query": [{ "key": "vehicleType", "value": "CAR" }]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lots",
+                "{{lotId}}",
+                "pricing-rules",
+                "current"
+              ],
+              "query": [
+                {
+                  "key": "vehicleType",
+                  "value": "CAR"
+                }
+              ]
             },
             "description": "Resolves the current rule for a vehicle type, preferring an exact type over ANY. Requires access to the lot."
           },
@@ -865,16 +897,33 @@
           "name": "Create pricing rule",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"vehicleType\": \"CAR\",\n  \"gracePeriodMinutes\": 10,\n  \"firstBlockMinutes\": 60,\n  \"firstBlockPrice\": 1000,\n  \"additionalBlockMinutes\": 60,\n  \"additionalBlockPrice\": 500,\n  \"dailyMaxPrice\": 5000,\n  \"effectiveFrom\": \"{{pricingEffectiveFrom}}\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/pricing-rules",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "lots", "{{lotId}}", "pricing-rules"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lots",
+                "{{lotId}}",
+                "pricing-rules"
+              ]
             },
             "description": "Creates an effective-dated immutable tariff for the lot. Prices are integer units (whole RWF for RWF); effectiveFrom uses Postman's current ISO timestamp. Only PARKING_OWNER."
           },
@@ -910,16 +959,34 @@
           "name": "Preview fee",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"vehicleType\": \"CAR\",\n  \"entryTime\": \"{{pricingEntryTime}}\",\n  \"exitTime\": \"{{pricingExitTime}}\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/lots/{{lotId}}/pricing-rules/preview",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "lots", "{{lotId}}", "pricing-rules", "preview"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lots",
+                "{{lotId}}",
+                "pricing-rules",
+                "preview"
+              ]
             },
             "description": "Calculates a fee without persisting a change. Rule resolution uses entryTime. A pre-request script supplies an entry time just ahead of now and an exit 65 minutes later."
           },
@@ -942,16 +1009,33 @@
           "name": "Replace pricing rule",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"vehicleType\": \"CAR\",\n  \"gracePeriodMinutes\": 10,\n  \"firstBlockMinutes\": 60,\n  \"firstBlockPrice\": 1500,\n  \"additionalBlockMinutes\": 60,\n  \"additionalBlockPrice\": 700,\n  \"dailyMaxPrice\": 6000,\n  \"effectiveFrom\": \"{{replacementEffectiveFrom}}\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/pricing-rules/{{pricingRuleId}}/replace",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "pricing-rules", "{{pricingRuleId}}", "replace"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pricing-rules",
+                "{{pricingRuleId}}",
+                "replace"
+              ]
             },
             "description": "Closes the previous version and creates a new one in a single transaction. effectiveFrom must be later than the previous rule start. Only PARKING_OWNER."
           },
@@ -989,8 +1073,16 @@
             "method": "PATCH",
             "url": {
               "raw": "{{baseUrl}}/api/v1/pricing-rules/{{pricingRuleId}}/deactivate",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "pricing-rules", "{{pricingRuleId}}", "deactivate"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pricing-rules",
+                "{{pricingRuleId}}",
+                "deactivate"
+              ]
             },
             "description": "Deactivates a pricing rule that has not been used by a session. Only PARKING_OWNER."
           },
@@ -1006,26 +1098,64 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Idempotency-Key", "value": "entry-request-20261102-001", "disabled": true }
+              {
+                "key": "Idempotency-Key",
+                "value": "entry-request-20261102-001",
+                "disabled": true
+              }
             ],
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "lotId", "value": "{{lotId}}", "type": "text" },
-                { "key": "slotId", "value": "{{slotId}}", "type": "text" },
-                { "key": "plateNumber", "value": "RAD 123 A", "type": "text" },
-                { "key": "vehicleType", "value": "CAR", "type": "text" },
-                { "key": "ownerName", "value": "Jean Mugabo", "type": "text" },
-                { "key": "ownerPhone", "value": "0788123456", "type": "text" },
-                { "key": "photo", "type": "file", "src": "" }
+                {
+                  "key": "lotId",
+                  "value": "{{lotId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "slotId",
+                  "value": "{{slotId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "plateNumber",
+                  "value": "RAD 123 A",
+                  "type": "text"
+                },
+                {
+                  "key": "vehicleType",
+                  "value": "CAR",
+                  "type": "text"
+                },
+                {
+                  "key": "ownerName",
+                  "value": "Jean Mugabo",
+                  "type": "text"
+                },
+                {
+                  "key": "ownerPhone",
+                  "value": "0788123456",
+                  "type": "text"
+                },
+                {
+                  "key": "photo",
+                  "type": "file",
+                  "src": ""
+                }
               ]
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/parking-sessions",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "parking-sessions"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "parking-sessions"
+              ]
             },
-            "description": "Records a vehicle entry in an available slot using multipart/form-data. Select a JPEG, PNG, or WebP file for the photo field (maximum configured upload size, 5 MiB by default); Postman generates the multipart Content-Type header. Requires ATTENDANT, MANAGER, or PARKING_OWNER. Attendants can use any lot in their organization regardless of lot assignment or session creator. On success, sessionId is saved for checkout and session operations. Optionally enable Idempotency-Key to safely retry the same entry request."
+            "description": "Records a vehicle entry in an available slot using multipart/form-data. Select a JPEG, PNG, or WebP file for the photo field (maximum configured upload size, 5 MiB by default); Postman generates the multipart Content-Type header. Requires ATTENDANT, MANAGER, or PARKING_OWNER. On success, sessionId is saved for checkout and session operations. Optionally enable Idempotency-Key to safely retry the same entry request."
           },
           "response": []
         },
@@ -1035,15 +1165,32 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/v1/parking-sessions/active?page=1&pageSize=20",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "parking-sessions", "active"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "parking-sessions",
+                "active"
+              ],
               "query": [
-                { "key": "lotId", "value": "", "disabled": true },
-                { "key": "page", "value": "1" },
-                { "key": "pageSize", "value": "20" }
+                {
+                  "key": "lotId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
               ]
             },
-            "description": "Lists non-terminal sessions in accessible lots, newest first. Attendants can view sessions across every lot in their organization regardless of lot assignment or session creator. Only pass lotId when limiting results to one accessible lot."
+            "description": "Lists non-terminal sessions in accessible lots, newest first. Only pass lotId when limiting results to one accessible lot."
           },
           "response": []
         },
@@ -1053,22 +1200,67 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/v1/parking-sessions/search?ticket=PKG-20261102-000001&plate=RAD123&phone=0788123456&slotNumber=A-001&status=ACTIVE&from=2026-11-02T00:00:00.000Z&to=2026-11-03T00:00:00.000Z&page=1&pageSize=20",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "parking-sessions", "search"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "parking-sessions",
+                "search"
+              ],
               "query": [
-                { "key": "ticket", "value": "PKG-20261102-000001", "disabled": true },
-                { "key": "plate", "value": "RAD123", "disabled": true },
-                { "key": "phone", "value": "0788123456", "disabled": true },
-                { "key": "slotNumber", "value": "A-001", "disabled": true },
-                { "key": "lotId", "value": "", "disabled": true },
-                { "key": "status", "value": "ACTIVE", "disabled": true },
-                { "key": "from", "value": "2026-11-02T00:00:00.000Z", "disabled": true },
-                { "key": "to", "value": "2026-11-03T00:00:00.000Z", "disabled": true },
-                { "key": "page", "value": "1" },
-                { "key": "pageSize", "value": "20" }
+                {
+                  "key": "ticket",
+                  "value": "PKG-20261102-000001",
+                  "disabled": true
+                },
+                {
+                  "key": "plate",
+                  "value": "RAD123",
+                  "disabled": true
+                },
+                {
+                  "key": "phone",
+                  "value": "0788123456",
+                  "disabled": true
+                },
+                {
+                  "key": "slotNumber",
+                  "value": "A-001",
+                  "disabled": true
+                },
+                {
+                  "key": "lotId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "ACTIVE",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-11-02T00:00:00.000Z",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-11-03T00:00:00.000Z",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
               ]
             },
-            "description": "Searches accessible sessions by ticket, plate, phone, slot, status, lot, or entry-time range. Attendants can search sessions across every lot in their organization regardless of lot assignment or session creator. Enable only the filters you need."
+            "description": "Searches accessible sessions by ticket, plate, phone, slot, status, lot, or entry-time range. Enable only the filters you need."
           },
           "response": []
         },
@@ -1078,10 +1270,17 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/v1/parking-sessions/{{sessionId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "parking-sessions", "{{sessionId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "parking-sessions",
+                "{{sessionId}}"
+              ]
             },
-            "description": "Gets session details including its vehicle, lot, slot, photos, and fee/status information. Attendants can access sessions from any lot in their organization regardless of lot assignment or session creator. The sessionId variable is populated when an entry is recorded."
+            "description": "Gets session details including its vehicle, lot, slot, photos, and fee/status information. The sessionId variable is populated when an entry is recorded."
           },
           "response": []
         },
@@ -1092,15 +1291,27 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "photo", "type": "file", "src": "" }
+                {
+                  "key": "photo",
+                  "type": "file",
+                  "src": ""
+                }
               ]
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/parking-sessions/{{sessionId}}/checkout",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "parking-sessions", "{{sessionId}}", "checkout"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "parking-sessions",
+                "{{sessionId}}",
+                "checkout"
+              ]
             },
-            "description": "Captures the exit time and photo, calculates the fee using the pricing rule effective at entry, and moves the session to EXIT_PENDING. Select a JPEG, PNG, or WebP file for the photo field (maximum configured upload size, 5 MiB by default); Postman generates the multipart Content-Type header. Zero-fee sessions complete automatically. Requires ATTENDANT, MANAGER, or PARKING_OWNER. Attendants can check out sessions from any lot in their organization regardless of lot assignment or session creator."
+            "description": "Captures the exit time and photo, calculates the fee using the pricing rule effective at entry, and moves the session to EXIT_PENDING. Select a JPEG, PNG, or WebP file for the photo field (maximum configured upload size, 5 MiB by default); Postman generates the multipart Content-Type header. Zero-fee sessions complete automatically. Requires ATTENDANT, MANAGER, or PARKING_OWNER."
           },
           "response": []
         },
@@ -1108,16 +1319,33 @@
           "name": "Manually complete parking session",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Customer paid at head office; receipt 8841\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/parking-sessions/{{sessionId}}/complete",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "parking-sessions", "{{sessionId}}", "complete"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "parking-sessions",
+                "{{sessionId}}",
+                "complete"
+              ]
             },
             "description": "Manager/owner override for EXIT_PENDING, PAYMENT_FAILED, or DISPUTED sessions. Requires a reason and closes the session without recording a payment."
           },
@@ -1127,20 +1355,472 @@
           "name": "Cancel parking session",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Entered with the wrong plate number\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/parking-sessions/{{sessionId}}/cancel",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "parking-sessions", "{{sessionId}}", "cancel"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "parking-sessions",
+                "{{sessionId}}",
+                "cancel"
+              ]
             },
             "description": "Manager/owner only. Cancels an ACTIVE or DISPUTED session, requires a reason, and releases its slot."
           },
           "response": []
+        }
+      ]
+    },
+    {
+      "name": "Payments",
+      "item": [
+        {
+          "name": "MTN MoMo",
+          "item": [
+            {
+              "name": "Initiate payment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status code is 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "pm.test(\"Payment initiated with standard envelope\", function () {",
+                      "  const json = pm.response.json();",
+                      "  pm.expect(json.success).to.be.true;",
+                      "  pm.expect(json.data).to.be.an(\"object\");",
+                      "  pm.expect(json.data.id).to.be.a(\"string\");",
+                      "  pm.expect(json.data.status).to.eql(\"PENDING\");",
+                      "  pm.expect(json.data.provider).to.eql(\"MTN_MOMO\");",
+                      "  pm.collectionVariables.set(\"paymentId\", json.data.id);",
+                      "  pm.collectionVariables.set(\"referenceId\", json.data.providerReference);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"parkingSessionId\": \"{{sessionId}}\",\n  \"phoneNumber\": \"{{phoneNumber}}\",\n  \"payerMessage\": \"Payment for parking ticket\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/mtn-momo/initiate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "mtn-momo",
+                    "initiate"
+                  ]
+                },
+                "description": "Initiate a RequestToPay on the MTN Collections API for an EXIT_PENDING parking session. Amount is determined server-side from session.amountDue."
+              }
+            },
+            {
+              "name": "Check payment status",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status code is 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "pm.test(\"Payment status verified\", function () {",
+                      "  const json = pm.response.json();",
+                      "  pm.expect(json.success).to.be.true;",
+                      "  pm.expect(json.data).to.be.an(\"object\");",
+                      "  pm.expect(json.data.payment).to.be.an(\"object\");",
+                      "  pm.expect(json.data.payment.id).to.eql(pm.collectionVariables.get(\"paymentId\"));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/{{paymentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "{{paymentId}}",
+                    "status"
+                  ]
+                },
+                "description": "Queries MTN MoMo RequestToPay status endpoint. If verified SUCCESSFUL, completes parking session and releases slot."
+              }
+            },
+            {
+              "name": "Get payment by ID",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status code is 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "pm.test(\"Payment details returned\", function () {",
+                      "  const json = pm.response.json();",
+                      "  pm.expect(json.success).to.be.true;",
+                      "  pm.expect(json.data.id).to.eql(pm.collectionVariables.get(\"paymentId\"));",
+                      "  pm.expect(json.data.amount).to.be.a(\"number\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/{{paymentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "{{paymentId}}"
+                  ]
+                },
+                "description": "Retrieves payment details by ID."
+              }
+            },
+            {
+              "name": "Get my payments",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status code is 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "pm.test(\"Paginated payment list returned\", function () {",
+                      "  const json = pm.response.json();",
+                      "  pm.expect(json.success).to.be.true;",
+                      "  pm.expect(json.data).to.be.an(\"array\");",
+                      "  pm.expect(json.meta.pagination).to.be.an(\"object\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/my-payments?page=1&pageSize=10",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "my-payments"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "10"
+                    }
+                  ]
+                },
+                "description": "Retrieves paginated history of payments initiated by the authenticated user."
+              }
+            },
+            {
+              "name": "Get payment receipt",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status code is 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "pm.test(\"Receipt returned\", function () {",
+                      "  const json = pm.response.json();",
+                      "  pm.expect(json.success).to.be.true;",
+                      "  pm.expect(json.data.receiptNumber).to.be.a(\"string\");",
+                      "  pm.expect(json.data.amount).to.be.a(\"number\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/{{paymentId}}/receipt",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "{{paymentId}}",
+                    "receipt"
+                  ]
+                },
+                "description": "Retrieves official receipt for a completed payment."
+              }
+            },
+            {
+              "name": "Simulate MTN MoMo webhook",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status code is 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "pm.test(\"Webhook acknowledged\", function () {",
+                      "  const json = pm.response.json();",
+                      "  pm.expect(json.success).to.be.true;",
+                      "  pm.expect(json.data.received).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Reference-Id",
+                    "value": "{{referenceId}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"financialTransactionId\": \"999888777\",\n  \"externalId\": \"{{referenceId}}\",\n  \"amount\": \"1500\",\n  \"currency\": \"RWF\",\n  \"status\": \"SUCCESSFUL\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/webhooks/mtn-momo",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "webhooks",
+                    "mtn-momo"
+                  ]
+                },
+                "description": "Simulates MTN MoMo asynchronous callback webhook."
+              }
+            },
+            {
+              "name": "Error - Invalid phone number (400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status code is 400\", function () {",
+                      "  pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test(\"Error envelope returned\", function () {",
+                      "  const json = pm.response.json();",
+                      "  pm.expect(json.success).to.be.false;",
+                      "  pm.expect(json.error).to.be.an(\"object\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"parkingSessionId\": \"{{sessionId}}\",\n  \"phoneNumber\": \"12345\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/mtn-momo/initiate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "mtn-momo",
+                    "initiate"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Error - Session not found (404)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status code is 404\", function () {",
+                      "  pm.response.to.have.status(404);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"parkingSessionId\": \"00000000-0000-0000-0000-000000000000\",\n  \"phoneNumber\": \"{{phoneNumber}}\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/mtn-momo/initiate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "mtn-momo",
+                    "initiate"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Error - Payment not found (404)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status code is 404\", function () {",
+                      "  pm.response.to.have.status(404);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/00000000-0000-0000-0000-000000000000",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "00000000-0000-0000-0000-000000000000"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Error - Receipt not found (404)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status code is 404\", function () {",
+                      "  pm.response.to.have.status(404);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/00000000-0000-0000-0000-000000000000/receipt",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "00000000-0000-0000-0000-000000000000",
+                    "receipt"
+                  ]
+                }
+              }
+            }
+          ]
         }
       ]
     }
@@ -1203,6 +1883,21 @@
     },
     {
       "key": "pricingExitTime",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "paymentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "phoneNumber",
+      "value": "0788123456",
+      "type": "string"
+    },
+    {
+      "key": "referenceId",
       "value": "",
       "type": "string"
     }

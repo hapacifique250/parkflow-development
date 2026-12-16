@@ -18,7 +18,7 @@ const router = Router();
  *   get:
  *     tags: [Lots]
  *     summary: List accessible parking lots with slot occupancy counts
- *     description: Owners and attendants see every lot in their organization; SUPER_ADMIN sees all lots. Managers retain their existing lot scope, and cashiers see assigned lots.
+ *     description: Owners see all lots in their organization; managers, attendants and cashiers see lots assigned to them.
  *     security:
  *       - bearerAuth: []
  *     responses:
@@ -272,7 +272,7 @@ router.patch(
  *   get:
  *     tags: [Lots]
  *     summary: List parking slots in a lot with occupancy summary
- *     description: Attendants can view slots in any lot in their organization regardless of assignment. Other roles retain their existing lot scope.
+ *     description: Accessible to staff members assigned to this lot (or owners).
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -332,7 +332,7 @@ router.patch(
  *                   message: Missing, invalid or expired access token
  *                   timestamp: "2026-10-28T10:00:00.000Z"
  *       404:
- *         description: Lot not found or outside the user's organization or assigned-lot scope
+ *         description: Lot not found or unassigned
  *         content:
  *           application/json:
  *             schema:
@@ -341,7 +341,7 @@ router.patch(
  *                 success: false
  *                 error:
  *                   code: LOT_NOT_FOUND
- *                   message: Parking lot not found or not accessible.
+ *                   message: Parking lot not found or not assigned to your account.
  *                   timestamp: "2026-10-28T10:00:00.000Z"
  */
 router.get(

@@ -61,11 +61,6 @@ const requireOrganizationId = (user: AuthUser): string => {
   return user.organizationId;
 };
 
-const hasSessionLotAccess = (user: AuthUser, lotId: string, tx?: Tx): Promise<boolean> =>
-  lotRepo.isLotAccessible(user, lotId, tx, {
-    allowUnassignedAttendantLots: true,
-  });
-
 const notFound = () => new AppError(ERROR_CODES.SESSION_NOT_FOUND);
 
 const buildQrPayload = (ticketNumber: string): string =>
@@ -204,7 +199,7 @@ const loadAccessibleView = async (
   const organizationId = requireOrganizationId(user);
   const row = await repo.findViewById(sessionId, organizationId, tx);
   if (!row) throw notFound();
-  if (!(await hasSessionLotAccess(user, row.session.lotId, tx))) throw notFound();
+  if (!(await lotRepo.isLotAccessible(user, row.session.lotId, tx))) throw notFound();
   return row;
 };
 
@@ -216,15 +211,13 @@ const resolveScope = async (
   const organizationId = requireOrganizationId(user);
 
   if (lotId) {
-    if (!(await hasSessionLotAccess(user, lotId))) {
+    if (!(await lotRepo.isLotAccessible(user, lotId))) {
       throw new AppError(ERROR_CODES.LOT_NOT_FOUND);
     }
     return { organizationId, lotIds: [lotId] };
   }
 
-  if (user.role === "PARKING_OWNER" || user.role === "ATTENDANT") {
-    return { organizationId };
-  }
+  if (user.role === "PARKING_OWNER") return { organizationId };
 
   const assigned = await lotRepo.getUserAssignedLotIds(user.id);
   if (user.role === "MANAGER" && assigned.length === 0) return { organizationId };
@@ -269,7 +262,7 @@ export const createEntry = async (
       !row ||
       existing.slotId !== input.slotId ||
       row.vehicle.plateNumberNormalized !== plateNormalized ||
-      !(await hasSessionLotAccess(user, existing.lotId))
+      !(await lotRepo.isLotAccessible(user, existing.lotId))
     ) {
       throw new AppError(ERROR_CODES.IDEMPOTENCY_KEY_CONFLICT);
     }
@@ -287,7 +280,7 @@ export const createEntry = async (
   const precheckedReplay = await replayIfPresent();
   if (precheckedReplay) return precheckedReplay;
 
-  if (!(await hasSessionLotAccess(user, input.lotId))) {
+  if (!(await lotRepo.isLotAccessible(user, input.lotId))) {
     throw new AppError(ERROR_CODES.LOT_NOT_FOUND);
   }
   const lot = await lotRepo.findById(input.lotId, organizationId);
@@ -329,7 +322,7 @@ export const createEntry = async (
   try {
     result = await db.transaction(async (tx): Promise<EntryResult> => {
       // 1. Access + lot state (before taking any lock on rows that may belong to someone else).
-      if (!(await hasSessionLotAccess(user, input.lotId, tx))) {
+      if (!(await lotRepo.isLotAccessible(user, input.lotId, tx))) {
         throw new AppError(ERROR_CODES.LOT_NOT_FOUND);
       }
       const lot = await lotRepo.findById(input.lotId, organizationId, tx);
@@ -664,7 +657,7 @@ export const checkout = async (
   const organizationId = requireOrganizationId(user);
 
   const before = await repo.findViewById(sessionId, organizationId);
-  if (!before || !(await hasSessionLotAccess(user, before.session.lotId))) throw notFound();
+  if (!before || !(await lotRepo.isLotAccessible(user, before.session.lotId))) throw notFound();
   if (before.session.status === "EXIT_PENDING") {
     const view = await attachSignedPhotos(toSessionView(before, new Date()), before.session);
     return {
@@ -697,7 +690,7 @@ export const checkout = async (
   try {
     result = await db.transaction(async (tx): Promise<CheckoutResult> => {
     const locked = await repo.findByIdForUpdate(sessionId, organizationId, tx);
-    if (!locked || !(await hasSessionLotAccess(user, locked.lotId, tx))) throw notFound();
+    if (!locked || !(await lotRepo.isLotAccessible(user, locked.lotId, tx))) throw notFound();
 
     // Idempotent retry: a second checkout returns the same summary and never moves exit_time.
     if (locked.status === "EXIT_PENDING") {
@@ -818,7 +811,7 @@ export const completeManually = async (
 
   await db.transaction(async (tx) => {
     const locked = await repo.findByIdForUpdate(sessionId, organizationId, tx);
-    if (!locked || !(await hasSessionLotAccess(user, locked.lotId, tx))) throw notFound();
+    if (!locked || !(await lotRepo.isLotAccessible(user, locked.lotId, tx))) throw notFound();
 
     if (!MANUAL_COMPLETION_STATUSES.includes(locked.status)) {
       throw new AppError(
@@ -851,7 +844,7 @@ export const cancel = async (
 
   await db.transaction(async (tx) => {
     const locked = await repo.findByIdForUpdate(sessionId, organizationId, tx);
-    if (!locked || !(await hasSessionLotAccess(user, locked.lotId, tx))) throw notFound();
+    if (!locked || !(await lotRepo.isLotAccessible(user, locked.lotId, tx))) throw notFound();
 
     await closeSession(tx, "CANCELLED", {
       sessionId,

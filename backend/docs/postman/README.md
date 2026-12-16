@@ -55,8 +55,14 @@ The collection uses a Postman **collection variable**, not a separate environmen
 | POST | `/api/v1/pricing-rules/{id}/replace` | Owner bearer token | Close a rule and create a new immutable version |
 | PATCH | `/api/v1/pricing-rules/{id}/deactivate` | Owner bearer token | Deactivate a rule not yet used by a parking session |
 | POST | `/api/v1/lots/{lotId}/pricing-rules/preview` | Manager or owner bearer token | Calculate a fee without persisting it |
+| POST | `/api/v1/payments/mtn-momo/initiate` | Staff bearer token | Initiate an MTN Mobile Money payment for an EXIT_PENDING session |
+| GET | `/api/v1/payments/{paymentId}/status` | Staff bearer token | Query status from MTN MoMo API; completes session & releases slot on success |
+| GET | `/api/v1/payments/my-payments?page=&pageSize=` | Staff bearer token | Get paginated list of payments initiated by current user |
+| GET | `/api/v1/payments/{paymentId}` | Staff bearer token | Get payment details by ID |
+| GET | `/api/v1/payments/{paymentId}/receipt` | Staff bearer token | Get official receipt for a completed payment |
+| POST | `/api/v1/payments/webhooks/mtn-momo` | Public (MTN callback) | Handle MTN transaction notification with direct verification check |
 
-The collection stores the latest created lot, slot, vehicle, pricing rule, and parking session IDs in `lotId`, `slotId`, `vehicleId`, `pricingRuleId`, and `sessionId`. Pricing create/replace requests supply effective timestamps automatically; preview supplies an entry time shortly after now and an exit 65 minutes later. Slot numbers must be unique within their lot. Bulk creation rolls back if any generated number already exists.
+The collection stores the latest created lot, slot, vehicle, pricing rule, parking session, and payment IDs in `lotId`, `slotId`, `vehicleId`, `pricingRuleId`, `sessionId`, `paymentId`, and `referenceId`. Pricing create/replace requests supply effective timestamps automatically; preview supplies an entry time shortly after now and an exit 65 minutes later. Slot numbers must be unique within their lot. Bulk creation rolls back if any generated number already exists.
 
 \* Registration is controlled by the server's `ALLOW_PUBLIC_REGISTRATION` setting.
 

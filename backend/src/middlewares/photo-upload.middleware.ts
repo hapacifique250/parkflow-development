@@ -16,9 +16,6 @@ export const photoUpload = (req: Request, _res: Response, next: NextFunction): v
   }
   upload.single("photo")(req, _res, (error: unknown) => {
     if (!error) {
-      if (req.body && typeof req.body === "object") {
-        delete req.body.photo;
-      }
       next();
       return;
     }

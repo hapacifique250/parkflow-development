@@ -94,6 +94,28 @@ const envSchema = z.object({
     MAIL_FROM_EMAIL: z.email().optional(),
     MAIL_FROM_NAME: z.string().min(1).optional(),
 
+    // --- MTN MoMo Payment ---
+    PAYMENT_PROVIDER: z.string().default("MTN_MOMO"),
+    MOMO_ENABLED: z
+        .preprocess(
+            (v) => (v === undefined || v === "" ? "false" : v),
+            z.enum(["true", "false"]).transform((v) => v === "true")
+        )
+        .default(false),
+    MOMO_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
+    MOMO_BASE_URL: z.string().url().default("https://sandbox.momodeveloper.mtn.com"),
+    MOMO_TARGET_ENVIRONMENT: z.string().default("sandbox"),
+    MOMO_COLLECTION_SUBSCRIPTION_KEY: z.string().optional(),
+    MOMO_API_USER: z.string().optional(),
+    MOMO_API_KEY: z.string().optional(),
+    MOMO_CALLBACK_HOST: z.string().optional(),
+    MOMO_CALLBACK_URL: z.string().optional(),
+    MOMO_CURRENCY: z.string().length(3).default("RWF"),
+    MOMO_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+    MOMO_TOKEN_CACHE_BUFFER_SECONDS: z.coerce.number().int().positive().default(60),
+    MOMO_STATUS_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
+    MOMO_STATUS_MAX_ATTEMPTS: z.coerce.number().int().positive().default(12),
+
     // --- CORS ---
     // Transforms comma-separated strings into arrays, handles undefined/empty strings
     CORS_ORIGINS_PRODUCTION: z
@@ -187,6 +209,22 @@ const envSchema = z.object({
                     code: "custom",
                     path: [key],
                     message: `${key} is required when STORAGE_PROVIDER=supabase.`,
+                });
+            }
+        }
+    }
+
+    if (values.MOMO_ENABLED && values.NODE_ENV === "production") {
+        for (const key of [
+            "MOMO_COLLECTION_SUBSCRIPTION_KEY",
+            "MOMO_API_USER",
+            "MOMO_API_KEY",
+        ] as const) {
+            if (!values[key]) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: [key],
+                    message: `${key} is required when MOMO_ENABLED is true in production.`,
                 });
             }
         }
@@ -298,6 +336,23 @@ export const config = {
         signedUrlTtlSeconds: env.PHOTO_SIGNED_URL_TTL_SECONDS,
         orphanTtlHours: env.PHOTO_ORPHAN_TTL_HOURS,
         retentionDays: env.PHOTO_RETENTION_DAYS,
+    },
+    momo: {
+        enabled: env.MOMO_ENABLED,
+        provider: env.PAYMENT_PROVIDER,
+        environment: env.MOMO_ENV,
+        baseUrl: env.MOMO_BASE_URL.replace(/\/+$/, ""),
+        targetEnvironment: env.MOMO_TARGET_ENVIRONMENT,
+        subscriptionKey: env.MOMO_COLLECTION_SUBSCRIPTION_KEY,
+        apiUser: env.MOMO_API_USER,
+        apiKey: env.MOMO_API_KEY,
+        callbackHost: env.MOMO_CALLBACK_HOST,
+        callbackUrl: env.MOMO_CALLBACK_URL,
+        currency: env.MOMO_CURRENCY,
+        requestTimeoutMs: env.MOMO_REQUEST_TIMEOUT_MS,
+        tokenCacheBufferSeconds: env.MOMO_TOKEN_CACHE_BUFFER_SECONDS,
+        pollIntervalMs: env.MOMO_STATUS_POLL_INTERVAL_MS,
+        maxPollAttempts: env.MOMO_STATUS_MAX_ATTEMPTS,
     },
     trustProxy: env.TRUST_PROXY,
 

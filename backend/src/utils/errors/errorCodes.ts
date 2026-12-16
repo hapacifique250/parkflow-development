@@ -262,6 +262,67 @@ export const PHOTO_ERRORS = {
 } as const satisfies Record<string, ErrorDefinition>;
 
 /**
+ * Payment & MoMo Errors (400, 404, 409, 502, 503)
+ */
+export const PAYMENT_ERRORS = {
+    PAYMENT_NOT_FOUND: {
+        code: 'PAYMENT_NOT_FOUND',
+        message: 'Payment not found.',
+        httpStatus: 404,
+    },
+    PAYMENT_ALREADY_COMPLETED: {
+        code: 'PAYMENT_ALREADY_COMPLETED',
+        message: 'This payment has already been completed.',
+        httpStatus: 409,
+    },
+    PAYMENT_ALREADY_PENDING: {
+        code: 'PAYMENT_ALREADY_PENDING',
+        message: 'A payment request is already pending for this parking session.',
+        httpStatus: 409,
+    },
+    SESSION_NOT_PAYABLE: {
+        code: 'SESSION_NOT_PAYABLE',
+        message: 'This parking session is not eligible for payment.',
+        httpStatus: 400,
+    },
+    INVALID_PAYMENT_AMOUNT: {
+        code: 'INVALID_PAYMENT_AMOUNT',
+        message: 'Parking fee must be greater than zero to initiate payment.',
+        httpStatus: 400,
+    },
+    PAYMENT_AMOUNT_MISMATCH: {
+        code: 'PAYMENT_AMOUNT_MISMATCH',
+        message: 'Verified payment amount does not match the session fee.',
+        httpStatus: 400,
+    },
+    PAYMENT_CURRENCY_MISMATCH: {
+        code: 'PAYMENT_CURRENCY_MISMATCH',
+        message: 'Verified payment currency does not match the expected currency.',
+        httpStatus: 400,
+    },
+    PAYMENT_PROVIDER_ERROR: {
+        code: 'PAYMENT_PROVIDER_ERROR',
+        message: 'Payment provider request failed.',
+        httpStatus: 502,
+    },
+    PAYMENT_PROVIDER_UNAVAILABLE: {
+        code: 'PAYMENT_PROVIDER_UNAVAILABLE',
+        message: 'Payment service is currently unavailable.',
+        httpStatus: 503,
+    },
+    MOMO_DISABLED: {
+        code: 'MOMO_DISABLED',
+        message: 'MTN Mobile Money payments are currently disabled.',
+        httpStatus: 503,
+    },
+    RECEIPT_NOT_FOUND: {
+        code: 'RECEIPT_NOT_FOUND',
+        message: 'Receipt not found.',
+        httpStatus: 404,
+    },
+} as const satisfies Record<string, ErrorDefinition>;
+
+/**
  * Server Errors (500, 503)
  */
 export const SERVER_ERRORS = {
@@ -302,6 +363,7 @@ export const ERROR_CODES = {
     ...VEHICLE_PRICING_ERRORS,
     ...SESSION_ERRORS,
     ...PHOTO_ERRORS,
+    ...PAYMENT_ERRORS,
     ...SERVER_ERRORS,
 } as const;
 

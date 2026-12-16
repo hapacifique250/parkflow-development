@@ -11,10 +11,6 @@ import type { Tx } from "@/types/db.t.js";
 import type { LotWithCounts } from "./lot.types.js";
 import type { AuthUser } from "@/types/auth.t.js";
 
-export interface LotAccessOptions {
-  allowUnassignedAttendantLots?: boolean;
-}
-
 export const findById = async (
   lotId: string,
   organizationId: string,
@@ -238,8 +234,7 @@ export const hasOccupiedSlots = async (
 export const isLotAccessible = async (
   user: AuthUser,
   lotId: string,
-  tx?: Tx,
-  options: LotAccessOptions = {}
+  tx?: Tx
 ): Promise<boolean> => {
   if (!user.organizationId && user.role !== "SUPER_ADMIN") return false;
 
@@ -247,10 +242,6 @@ export const isLotAccessible = async (
   if (!lot) return false;
 
   if (user.role === "PARKING_OWNER" || user.role === "SUPER_ADMIN") {
-    return true;
-  }
-
-  if (user.role === "ATTENDANT" && options.allowUnassignedAttendantLots) {
     return true;
   }
 

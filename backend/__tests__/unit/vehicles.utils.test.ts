@@ -3,7 +3,7 @@ import {
   displayPlate,
   normalizePhone,
   normalizePlate,
-} from "@/modules/vehicles/vehicles.utils.js";
+} from "@/utils/vehicle-identity.js";
 
 describe("vehicle normalization utilities", () => {
   it("normalizes plate case, spaces, dashes, and dots", () => {
