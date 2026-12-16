@@ -5,12 +5,26 @@ import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
+const proxyTarget = process.env.VITE_PROXY_TARGET || "http://localhost:3000"
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(rootDir, "src"),
+    },
+  },
+  server: {
+    port: 5173,
+    proxy: {
+      "/api": {
+        target: proxyTarget,
+        changeOrigin: true,
+      },
+      "/health": {
+        target: proxyTarget,
+        changeOrigin: true,
+      },
     },
   },
 })

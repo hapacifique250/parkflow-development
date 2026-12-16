@@ -1,0 +1,17 @@
+{
+  "name": "ParkFlow — Parking Operations",
+  "short_name": "ParkFlow",
+  "description": "Digital parking management, tracking, billing, and operations platform.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0F2135",
+  "theme_color": "#0F2135",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

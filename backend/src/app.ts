@@ -8,8 +8,6 @@ import { config } from "@/config/env.js";
 import { corsOptions } from '@/config/cors.js';
 import { specs, swaggerUi } from '@/config/swagger-doc.js';
 import { ApiResponse } from "@/utils/api-response.js";
-import { requestId } from "@/middlewares/request-id.middleware.js";
-import { requireSupportedContentType, requestTimeout } from "@/middlewares/request-guards.middleware.js";
 
 const app = express();
 
@@ -20,9 +18,6 @@ if (config.trustProxy > 0) {
 }
 
 // Middleware
-// Request id first, so every response and error body can carry it.
-app.use(requestId);
-app.use(requestTimeout);
 app.use(express.json({ limit: "1mb" }));
 app.use(cors(corsOptions));
 app.use(
@@ -34,7 +29,7 @@ app.use(
 
 // Routes
 
-app.use("/api/v1", requireSupportedContentType, routes);
+app.use("/api/v1", routes);
 
 
 // Healthcheck

@@ -12,10 +12,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import app from "@/app.js";
 import { db, pool } from "@/db/index.js";
 import {
-  parkingSessions,
   parkingSlots,
-  vehiclePhotos,
-  vehicles,
   userLotAssignments,
   auditLogs,
 } from "@/db/schemas/index.js";
@@ -25,7 +22,6 @@ const describeDb = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 const AUTH_API = "/api/v1/auth";
 const LOTS_API = "/api/v1/lots";
 const SLOTS_API = "/api/v1/slots";
-const SESSIONS_API = "/api/v1/parking-sessions";
 const PASSWORD = "Parking2026";
 
 type Tokens = { accessToken: string; refreshToken: string };
@@ -270,9 +266,8 @@ describeDb("lots and slots flow (PostgreSQL)", () => {
       expect(aDeleteSlot.body.error.code).toBe("SLOT_NOT_FOUND");
     });
 
-    it("allows attendants to access all organization lots and sessions but not another organization's data", async () => {
+    it("restricts an attendant assigned to lot 1 from accessing lot 2 with 404", async () => {
       const owner = await registerOrgAndOwner("Beta");
-      const otherOwner = await registerOrgAndOwner("Other");
 
       const lot1 = (
         await request(app)
@@ -288,33 +283,6 @@ describeDb("lots and slots flow (PostgreSQL)", () => {
           .send({ name: "Lot 2" })
       ).body.data.lot;
 
-      const otherLot = (
-        await request(app)
-          .post(LOTS_API)
-          .set(bearer(otherOwner.tokens.accessToken))
-          .send({ name: "Other Organization Lot" })
-      ).body.data.lot;
-
-      const createSlot = async (token: string, lotId: string, slotNumber: string) => {
-        const response = await request(app)
-          .post(`${LOTS_API}/${lotId}/slots`)
-          .set(bearer(token))
-          .send({ slotNumber, vehicleType: "CAR" });
-        expect(response.status).toBe(201);
-        return response.body.data.slot.id as string;
-      };
-      const lot2SlotId = await createSlot(owner.tokens.accessToken, lot2.id, "A-01");
-      const lot2OutOfServiceSlotId = await createSlot(owner.tokens.accessToken, lot2.id, "A-02");
-      const otherLotSlotId = await createSlot(otherOwner.tokens.accessToken, otherLot.id, "B-01");
-      await db
-        .update(parkingSlots)
-        .set({ status: "OCCUPIED" })
-        .where(eq(parkingSlots.id, lot2SlotId));
-      await db
-        .update(parkingSlots)
-        .set({ status: "OUT_OF_SERVICE" })
-        .where(eq(parkingSlots.id, lot2OutOfServiceSlotId));
-
       const attendant = await createStaffUser(owner.tokens.accessToken, {
         name: "Attendant One",
         phone: "+250788222001",
@@ -327,112 +295,26 @@ describeDb("lots and slots flow (PostgreSQL)", () => {
         lotId: lot1.id,
       });
 
-      const slotsRes = await request(app)
+      // Can access Lot 1
+      const okRes = await request(app)
+        .get(`${LOTS_API}/${lot1.id}/slots`)
+        .set(bearer(attendant.tokens.accessToken));
+      expect(okRes.status).toBe(200);
+
+      // Cannot access Lot 2 -> 404
+      const deniedRes = await request(app)
         .get(`${LOTS_API}/${lot2.id}/slots`)
         .set(bearer(attendant.tokens.accessToken));
-      expect(slotsRes.status).toBe(200);
-      expect(slotsRes.body.data.slots.map((slot: { status: string }) => slot.status)).toEqual([
-        "OCCUPIED",
-        "OUT_OF_SERVICE",
-      ]);
-      expect(slotsRes.body.data.summary).toMatchObject({
-        total: 2,
-        available: 0,
-        occupied: 1,
-        outOfService: 1,
-      });
+      expect(deniedRes.status).toBe(404);
+      expect(deniedRes.body.error.code).toBe("LOT_NOT_FOUND");
 
-      const otherOrgSlots = await request(app)
-        .get(`${LOTS_API}/${otherLot.id}/slots`)
-        .set(bearer(attendant.tokens.accessToken));
-      expect(otherOrgSlots.status).toBe(404);
-      expect(otherOrgSlots.body.error.code).toBe("LOT_NOT_FOUND");
-
-      const createActiveSession = async (
-        lot: { id: string; organizationId: string },
-        slotId: string,
-        createdBy: string,
-        ticketNumber: string
-      ) => {
-        const [vehicle] = await db
-          .insert(vehicles)
-          .values({
-            organizationId: lot.organizationId,
-            plateNumberNormalized: ticketNumber.replace(/[^A-Z0-9]/g, ""),
-            displayPlate: ticketNumber,
-            vehicleType: "CAR",
-          })
-          .returning();
-        const [photo] = await db
-          .insert(vehiclePhotos)
-          .values({
-            organizationId: lot.organizationId,
-            lotId: lot.id,
-            captureType: "ENTRY",
-            objectKey: `${ticketNumber}.jpg`,
-            contentType: "image/jpeg",
-            byteSize: 1,
-            width: 1,
-            height: 1,
-            checksumSha256: "0".repeat(64),
-            uploadedBy: createdBy,
-            deletedAt: new Date(),
-            deletedReason: "integration fixture",
-          })
-          .returning();
-        const [session] = await db
-          .insert(parkingSessions)
-          .values({
-            organizationId: lot.organizationId,
-            lotId: lot.id,
-            slotId,
-            vehicleId: vehicle.id,
-            ticketNumber,
-            entryTime: new Date(),
-            entryPhotoId: photo.id,
-            createdBy,
-          })
-          .returning();
-        return session.id;
-      };
-      const ownSessionId = await createActiveSession(
-        lot2,
-        lot2SlotId,
-        owner.user.id,
-        "BETA-UNASSIGNED-001"
-      );
-      const otherSessionId = await createActiveSession(
-        otherLot,
-        otherLotSlotId,
-        otherOwner.user.id,
-        "OTHER-ORG-001"
-      );
-
+      // In GET /lots, only Lot 1 is visible to this attendant
       const lotsList = await request(app)
         .get(LOTS_API)
         .set(bearer(attendant.tokens.accessToken));
       expect(lotsList.status).toBe(200);
-      expect(lotsList.body.data.lots.map((lot: { id: string }) => lot.id).sort()).toEqual(
-        [lot1.id, lot2.id].sort()
-      );
-
-      const activeSessions = await request(app)
-        .get(`${SESSIONS_API}/active`)
-        .set(bearer(attendant.tokens.accessToken));
-      expect(activeSessions.status).toBe(200);
-      expect(activeSessions.body.data.map((session: { id: string }) => session.id)).toEqual([
-        ownSessionId,
-      ]);
-
-      const ownSession = await request(app)
-        .get(`${SESSIONS_API}/${ownSessionId}`)
-        .set(bearer(attendant.tokens.accessToken));
-      expect(ownSession.status).toBe(200);
-
-      const otherSession = await request(app)
-        .get(`${SESSIONS_API}/${otherSessionId}`)
-        .set(bearer(attendant.tokens.accessToken));
-      expect(otherSession.status).toBe(404);
+      expect(lotsList.body.data.lots).toHaveLength(1);
+      expect(lotsList.body.data.lots[0].id).toBe(lot1.id);
     });
   });
 

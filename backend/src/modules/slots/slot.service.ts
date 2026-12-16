@@ -30,14 +30,13 @@ import type { AuditContext } from "@/modules/lots/lot.types.js";
 const assertLotAccess = async (
   user: AuthUser,
   lotId: string,
-  tx?: Tx,
-  options?: lotRepo.LotAccessOptions
+  tx?: Tx
 ) => {
   if (!user.organizationId && user.role !== "SUPER_ADMIN") {
     throw new AppError(ERROR_CODES.LOT_NOT_FOUND);
   }
 
-  const isAccessible = await lotRepo.isLotAccessible(user, lotId, tx, options);
+  const isAccessible = await lotRepo.isLotAccessible(user, lotId, tx);
   if (!isAccessible) {
     throw new AppError(ERROR_CODES.LOT_NOT_FOUND);
   }
@@ -48,9 +47,7 @@ export const listSlots = async (
   lotId: string,
   filters: ListSlotsQuery
 ): Promise<ListSlotsResult> => {
-  await assertLotAccess(user, lotId, undefined, {
-    allowUnassignedAttendantLots: true,
-  });
+  await assertLotAccess(user, lotId);
 
   const summary = await slotRepo.getLotSlotCounts(lotId);
   const slots = await slotRepo.listByLot(lotId, filters);
@@ -366,3 +363,4 @@ export const lockSlotForAllocation = async (
 ): Promise<ParkingSlot | null> => {
   return await slotRepo.lockSlotForAllocation(tx, slotId);
 };
+

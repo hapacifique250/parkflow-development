@@ -24,7 +24,7 @@ export const displayPlate = (input: string): string =>
  * Normalizes a Rwandan mobile number to E.164 ("+2507XXXXXXXX").
  * Accepts "078XXXXXXX", "78XXXXXXX", "25078XXXXXXX" and "+250 78X XXX XXX".
  */
-export const normalizePhone = (input: string, countryCode: string): string => {
+export const normalizePhone = (input: string, countryCode: string = "250"): string => {
   let value = input.trim().replace(/[\s().-]/g, "");
   if (!/^\+?\d+$/.test(value)) {
     throw new AppError(ERROR_CODES.INVALID_PHONE_NUMBER);

@@ -19,16 +19,12 @@ export const listAccessibleLots = async (
     return [];
   }
 
-  // Owners and attendants see every organization lot; SUPER_ADMIN sees all lots.
-  if (
-    user.role === "PARKING_OWNER" ||
-    user.role === "SUPER_ADMIN" ||
-    user.role === "ATTENDANT"
-  ) {
+  // PARKING_OWNER and SUPER_ADMIN see all organization lots
+  if (user.role === "PARKING_OWNER" || user.role === "SUPER_ADMIN") {
     return await lotRepo.listWithCounts(user);
   }
 
-  // Managers and cashiers see assigned lots, except unassigned managers retain org-wide access.
+  // Managers, attendants, and cashiers only see lots assigned to them
   const assignedLotIds = await lotRepo.getUserAssignedLotIds(user.id);
   if (assignedLotIds.length === 0 && user.role !== "MANAGER") {
     return [];
@@ -44,9 +40,7 @@ export const getLotById = async (
   user: AuthUser,
   lotId: string
 ): Promise<LotWithCounts> => {
-  const accessible = await lotRepo.isLotAccessible(user, lotId, undefined, {
-    allowUnassignedAttendantLots: true,
-  });
+  const accessible = await lotRepo.isLotAccessible(user, lotId);
   if (!accessible) {
     throw new AppError(ERROR_CODES.LOT_NOT_FOUND, "Parking lot not found or access denied");
   }

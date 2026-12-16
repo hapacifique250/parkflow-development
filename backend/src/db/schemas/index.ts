@@ -9,6 +9,7 @@ import * as vehicleSchema from "./vehicle.schema.js";
 import * as pricingRuleSchema from "./pricing-rule.schema.js";
 import * as parkingSessionSchema from "./parking-session.schema.js";
 import * as vehiclePhotoSchema from "./vehicle-photo.schema.js";
+import * as paymentSchema from "./payment.schema.js";
 
 export const schema = {
   ...organizationSchema,
@@ -22,6 +23,7 @@ export const schema = {
   ...pricingRuleSchema,
   ...parkingSessionSchema,
   ...vehiclePhotoSchema,
+  ...paymentSchema,
 };
 
 // We also re-export the types for convenience
@@ -36,3 +38,4 @@ export * from "./vehicle.schema.js";
 export * from "./pricing-rule.schema.js";
 export * from "./parking-session.schema.js";
 export * from "./vehicle-photo.schema.js";
+export * from "./payment.schema.js";
